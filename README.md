@@ -23,3 +23,32 @@ docker-compose.yml - configures the bank simulator
 For documentation openAPI is included, and it can be found under the following url: **http://localhost:8090/swagger-ui/index.html**
 
 **Feel free to change the structure of the solution, use a different library etc.**
+
+## Design decisions and assumptions
+
+Each line gives the decision, the alternative considered and the reason. Decisions that are hard to reverse have an ADR in [`docs/adr/`](docs/adr/).
+
+### Framework and storage
+- **Spring Boot 3.1.5 and `RestTemplate`, as provided.** `RestClient` needs Boot 3.2+; the upgrade isn't worth the risk for this exercise.
+- **In-memory repository on a `ConcurrentHashMap`.** The brief allows it, and the bean is a singleton hit by concurrent requests, so a plain `HashMap` isn't safe. It stores a domain object, not the API response DTO, so storage doesn't depend on the API contract.
+- **Only the last four card digits are stored.** The full card number and CVV are never stored, logged or echoed in errors.
+
+### Validation and rejected requests
+- **Accepted currencies: `GBP`, `EUR`, `USD`** (the brief allows at most 3). Matching is case-sensitive, so `gbp` is rejected.
+- **Amount must be ≥ 1 and fit in an `int`.** The brief only says "integer"; zero or negative amounts make no sense for a charge.
+- **No Luhn check.** It isn't in the brief, and it would reject the simulator's own test cards (the simulator looks only at the last digit).
+- **Invalid input → `400`, status `Rejected`, the bank is not called, nothing is stored.** The brief defines Rejected as "no payment could be created", so there is no id to retrieve. `Rejected` is a request outcome, not a Payment status (see `GLOSSARY.md`). Invalid JSON or a wrong-typed field (`"amount": 10.5`) is treated the same way.
+
+### Error format
+- **One error shape for every failure:** `{ "status", "code", "message", "errors": [{ "field", "message" }] }`. It extends the skeleton's `ErrorResponse`. RFC 7807 `ProblemDetail` was considered and rejected as more than this API needs. Messages never contain submitted values.
+- **`GET /payments/{id}` returns `404 payment_not_found`** for both unknown and malformed ids; a separate `400` for malformed ids adds a branch for no benefit.
+
+### Calling the bank
+- **No automatic retries**, one call per payment. The bank has no idempotency key and no status endpoint, so a retry after a timeout could charge the card twice. See [ADR 0002](docs/adr/0002-no-automatic-retries-to-the-bank.md).
+- **Bank failures map to `502 Bad Gateway`; a timeout maps to `504 Gateway Timeout`.** This includes a bank `400`, which means a gateway bug because the gateway has already validated. The merchant never sees the bank's own status code.
+- **Timeouts: 2 s connect, 5 s read** (`bank.connect-timeout`, `bank.read-timeout`, overridable with environment variables). The skeleton's 10 s is too long for a payment call.
+
+### Idempotency
+- **Optional `Idempotency-Key` header on `POST /payments`.** Same key and same request replays the stored response; a different request, or one still in progress, gets `409`. Bank failures and unexpected errors are stored against the key too, so a retry replays them and the merchant must use a new key. Without the header, every request is a new payment. See [ADR 0001](docs/adr/0001-optional-idempotency-key-with-stored-failures.md).
+- **Request fingerprint is an HMAC-SHA256 with a random per-process key,** not a plain hash. A plain hash of card number and CVV can be brute-forced.
+- **Known limits (production would differ):** keys aren't scoped per merchant (there is no authentication; production would use `merchantId + key`) and never expire (in-memory store; production would use a TTL such as 24 h). After a timeout the bank may have authorised, so a retry with a *new* key can duplicate the charge; this needs an idempotency key towards the acquirer or reconciliation.
