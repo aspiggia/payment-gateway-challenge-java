@@ -20,6 +20,7 @@ You are implementing the Checkout.com payment gateway take-home in Java. Work th
   - amount: required, integer
   - CVV: required, 3–4 characters, digits only, leading zeros preserved
   - mapping of the bank result to `Authorized` / `Declined`
+  - idempotency rules (replay, conflict on a different request, conflict while in progress, stored bank failure)
 - **Test-after for the adapters:**
   - Bank client: Spring's `MockRestServiceServer` (no new dependency). Cover request body and field names, `expiry_date` as `MM/yyyy`, authorized, declined, 400, 503, timeout.
   - API: `@SpringBootTest` + `MockMvc` (or `@WebMvcTest`). Cover status codes, response body, the masked card, 404 for an unknown id, the error format.
@@ -58,6 +59,6 @@ I will have to explain every line of this code in an interview. Optimise for cla
 - No stream/lambda chains longer than ~3 steps, no reflection, no reactive code. If a loop is clearer, use a loop.
 - Small methods with intention-revealing names; comments only for *why*, never for *what*.
 - Explicit error handling: distinct exceptions for invalid input, unknown payment and bank failure, each mapped to its own status code in one exception handler; no swallowed exceptions.
-- **Decisions**: every non-obvious decision (status codes, what is stored for a rejected payment, bank 503 handling, timeouts, accepted currencies, idempotency) gets 2–3 lines in the README's "Design decisions and assumptions": the decision, the alternative considered, the reason.
+- **Decisions**: every non-obvious decision (status codes, what is stored for a rejected payment, bank 503 handling, timeouts, accepted currencies, idempotency) gets 2–3 lines in the README's "Design decisions and assumptions": the decision, the alternative considered, the reason. When it is hard to reverse, surprising and a real trade-off, it also gets an ADR in `docs/adr/`, linked from that line.
 - **Observability, kept minimal**: structured log line per payment outcome (payment id, status, bank latency; never card data), Actuator health, a couple of Micrometer metrics (payments by status, bank call duration).
 - **Packaging, kept minimal**: multi-stage `Dockerfile`; the gateway added as a service next to the simulator in `docker-compose.yml`; bank URL and timeouts from properties overridable by environment variables.
