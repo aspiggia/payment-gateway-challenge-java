@@ -32,6 +32,7 @@ Each line gives the decision, the alternative considered and the reason. Decisio
 - **Spring Boot 3.1.5 and `RestTemplate`, as provided.** `RestClient` needs Boot 3.2+; the upgrade isn't worth the risk for this exercise.
 - **In-memory repository on a `ConcurrentHashMap`.** The brief allows it, and the bean is a singleton hit by concurrent requests, so a plain `HashMap` isn't safe. It stores a domain object, not the API response DTO, so storage doesn't depend on the API contract.
 - **Only the last four card digits are stored.** The full card number and CVV are never stored, logged or echoed in errors.
+- **The bank's `authorization_code` is stored but not exposed.** It is the bank's reference for the payment, useful for reconciliation and disputes, and it can't be recovered later. The brief's `POST` and `GET` responses don't list it, so neither returns it. It is empty for declined payments.
 
 ### Validation and rejected requests
 - **Accepted currencies: `GBP`, `EUR`, `USD`** (the brief allows at most 3). Matching is case-sensitive, so `gbp` is rejected.
