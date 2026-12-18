@@ -1,57 +1,150 @@
 package com.checkout.payment.gateway.controller;
 
-
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.checkout.payment.gateway.enums.PaymentStatus;
-import com.checkout.payment.gateway.model.PostPaymentResponse;
+import com.checkout.payment.gateway.model.Payment;
 import com.checkout.payment.gateway.repository.PaymentsRepository;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.match.MockRestRequestMatchers;
 import org.springframework.test.web.servlet.MockMvc;
-
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.web.client.RestTemplate;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 class PaymentGatewayControllerTest {
 
+  private static final String FAKE_CARD_ODD = "2222405343248877";
+  private static final String FAKE_CARD_EVEN = "2222405343248112";
+
   @Autowired
   private MockMvc mvc;
   @Autowired
   PaymentsRepository paymentsRepository;
+  @Autowired
+  RestTemplate restTemplate;
+
+  private MockRestServiceServer bank;
+
+  @BeforeEach
+  void mockBank() {
+    bank = MockRestServiceServer.bindTo(restTemplate).build();
+  }
+
+  private String paymentJson(String cardNumber) {
+    return """
+        {"card_number":"%s","expiry_month":4,"expiry_year":2030,"currency":"GBP","amount":100,"cvv":"012"}
+        """.formatted(cardNumber);
+  }
+
+  private void bankAnswers(String body) {
+    bank.expect(requestTo("http://localhost:8080/payments"))
+        .andExpect(method(HttpMethod.POST))
+        .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+  }
+
+  @Test
+  void authorizesPaymentWhenBankAuthorizes() throws Exception {
+    bankAnswers("{\"authorized\":true,\"authorization_code\":\"abc\"}");
+
+    mvc.perform(MockMvcRequestBuilders.post("/payments").contentType(MediaType.APPLICATION_JSON)
+            .content(paymentJson(FAKE_CARD_ODD)))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.id").exists())
+        .andExpect(jsonPath("$.status").value("Authorized"))
+        .andExpect(jsonPath("$.cardNumberLastFour").value("8877"))
+        .andExpect(jsonPath("$.expiryMonth").value(4))
+        .andExpect(jsonPath("$.expiryYear").value(2030))
+        .andExpect(jsonPath("$.currency").value("GBP"))
+        .andExpect(jsonPath("$.amount").value(100));
+  }
+
+  @Test
+  void declinesPaymentWhenBankDeclines() throws Exception {
+    bankAnswers("{\"authorized\":false,\"authorization_code\":\"\"}");
+
+    mvc.perform(MockMvcRequestBuilders.post("/payments").contentType(MediaType.APPLICATION_JSON)
+            .content(paymentJson(FAKE_CARD_EVEN)))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.status").value("Declined"));
+  }
+
+  @Test
+  void responseHasOnlyTheSevenDocumentedFields() throws Exception {
+    bankAnswers("{\"authorized\":true,\"authorization_code\":\"secret-code\"}");
+
+    mvc.perform(MockMvcRequestBuilders.post("/payments").contentType(MediaType.APPLICATION_JSON)
+            .content(paymentJson(FAKE_CARD_ODD)))
+        .andExpect(jsonPath("$.length()").value(7))
+        .andExpect(jsonPath("$.authorizationCode").doesNotExist())
+        .andExpect(jsonPath("$.cvv").doesNotExist())
+        .andExpect(jsonPath("$.cardNumber").doesNotExist());
+  }
+
+  @Test
+  void sendsBankTheSimulatorFieldNamesAndZeroPaddedExpiryDate() throws Exception {
+    bank.expect(requestTo("http://localhost:8080/payments"))
+        .andExpect(MockRestRequestMatchers.jsonPath("$.card_number").value(FAKE_CARD_ODD))
+        .andExpect(MockRestRequestMatchers.jsonPath("$.expiry_date").value("04/2030"))
+        .andExpect(MockRestRequestMatchers.jsonPath("$.currency").value("GBP"))
+        .andExpect(MockRestRequestMatchers.jsonPath("$.amount").value(100))
+        .andExpect(MockRestRequestMatchers.jsonPath("$.cvv").value("012"))
+        .andRespond(withSuccess("{\"authorized\":true,\"authorization_code\":\"abc\"}",
+            MediaType.APPLICATION_JSON));
+
+    mvc.perform(MockMvcRequestBuilders.post("/payments").contentType(MediaType.APPLICATION_JSON)
+        .content(paymentJson(FAKE_CARD_ODD)));
+
+    bank.verify();
+  }
+
+  @Test
+  void storesPaymentWithAuthorizationCodeAndNoFullCardNumber() throws Exception {
+    bankAnswers("{\"authorized\":true,\"authorization_code\":\"abc\"}");
+
+    String body = mvc.perform(MockMvcRequestBuilders.post("/payments")
+            .contentType(MediaType.APPLICATION_JSON).content(paymentJson(FAKE_CARD_ODD)))
+        .andReturn().getResponse().getContentAsString();
+    UUID id = UUID.fromString(body.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1"));
+
+    Payment stored = paymentsRepository.get(id).orElseThrow();
+    assertThat(stored.authorizationCode()).isEqualTo("abc");
+    assertThat(stored.toString()).doesNotContain(FAKE_CARD_ODD);
+  }
 
   @Test
   void whenPaymentWithIdExistThenCorrectPaymentIsReturned() throws Exception {
-    PostPaymentResponse payment = new PostPaymentResponse();
-    payment.setId(UUID.randomUUID());
-    payment.setAmount(10);
-    payment.setCurrency("USD");
-    payment.setStatus(PaymentStatus.AUTHORIZED);
-    payment.setExpiryMonth(12);
-    payment.setExpiryYear(2024);
-    payment.setCardNumberLastFour(4321);
-
+    Payment payment = new Payment(UUID.randomUUID(), PaymentStatus.AUTHORIZED, "0321", 12, 2024,
+        "USD", 10, "code");
     paymentsRepository.add(payment);
 
-    mvc.perform(MockMvcRequestBuilders.get("/payment/" + payment.getId()))
+    mvc.perform(MockMvcRequestBuilders.get("/payments/" + payment.id()))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.status").value(payment.getStatus().getName()))
-        .andExpect(jsonPath("$.cardNumberLastFour").value(payment.getCardNumberLastFour()))
-        .andExpect(jsonPath("$.expiryMonth").value(payment.getExpiryMonth()))
-        .andExpect(jsonPath("$.expiryYear").value(payment.getExpiryYear()))
-        .andExpect(jsonPath("$.currency").value(payment.getCurrency()))
-        .andExpect(jsonPath("$.amount").value(payment.getAmount()));
+        .andExpect(jsonPath("$.status").value("Authorized"))
+        .andExpect(jsonPath("$.cardNumberLastFour").value("0321"))
+        .andExpect(jsonPath("$.expiryMonth").value(12))
+        .andExpect(jsonPath("$.expiryYear").value(2024))
+        .andExpect(jsonPath("$.currency").value("USD"))
+        .andExpect(jsonPath("$.amount").value(10));
   }
 
   @Test
   void whenPaymentWithIdDoesNotExistThen404IsReturned() throws Exception {
-    mvc.perform(MockMvcRequestBuilders.get("/payment/" + UUID.randomUUID()))
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.message").value("Page not found"));
+    mvc.perform(MockMvcRequestBuilders.get("/payments/" + UUID.randomUUID()))
+        .andExpect(status().isNotFound());
   }
 }

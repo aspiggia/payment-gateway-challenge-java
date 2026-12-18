@@ -34,6 +34,10 @@ Each line gives the decision, the alternative considered and the reason. Decisio
 - **Only the last four card digits are stored.** The full card number and CVV are never stored, logged or echoed in errors.
 - **The bank's `authorization_code` is stored but not exposed.** It is the bank's reference for the payment, useful for reconciliation and disputes, and it can't be recovered later. The brief's `POST` and `GET` responses don't list it, so neither returns it. It is empty for declined payments.
 
+### API shape
+- **`POST /payments` returns `201 Created` for both `Authorized` and `Declined`.** A Payment was created either way; a decline is a business outcome, not an error. The alternative, `200`, hides that a resource now exists. The paths are plural (`/payments`, `/payments/{id}`), fixing the skeleton's `/payment/{id}`.
+- **One response record for POST and GET**, built from the stored `Payment`, so the two can't drift apart.
+
 ### Validation and rejected requests
 - **Accepted currencies: `GBP`, `EUR`, `USD`** (the brief allows at most 3). Matching is case-sensitive, so `gbp` is rejected.
 - **Amount must be ≥ 1 and fit in an `int`.** The brief only says "integer"; zero or negative amounts make no sense for a charge.
