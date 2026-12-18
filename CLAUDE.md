@@ -8,7 +8,6 @@ Spring Boot 3.1 / Java 17 REST API that lets a merchant process a card payment t
 - `GLOSSARY.md`: domain vocabulary. Use these terms in code, tests, API and docs.
 - `docs/adr/`: rationale for the decisions with a real trade-off.
 - `README.md`, section "Design decisions and assumptions": the short summary of every settled decision, linking to its ADR when there is one. Don't re-decide what's settled; flag any conflict instead.
-- `docs/decisions-draft.md`: decisions taken before the requirements session. "Settled" is not to be re-discussed; "Proposed" and "Still open" are. Deleted once its content has moved into ADRs and the README.
 - `docs/skeleton-review.md`: known defects of the starter skeleton and of the bank simulator.
 
 ## What is assessed
@@ -17,6 +16,8 @@ Observability, packaging/hosting, technical documentation, API design, code desi
 ## Rules
 - **Keep the skeleton's choices unless the ticket says otherwise**: Spring Boot 3.1.5, `RestTemplate`, the in-memory repository. No framework upgrades.
 - **Don't change** `imposters/` or `.editorconfig`.
+- **Keep the skeleton's package layout** (`controller`, `service`, `repository`, `model`, `enums`, `exception`, `configuration`) and evolve the existing classes in place; create a new class only when no existing one fits.
+- **Fix the defects in `docs/skeleton-review.md` in the ticket that touches that class**, not in a separate clean-up ticket, and mention the fix in the commit message.
 - Amounts are integer minor units; never `double`/`float`/`BigDecimal`.
 - **Card data is never logged, stored or echoed in full**: no full card number or CVV in logs, exceptions, error responses, `toString()`, test output or the repository. Only the last four digits are kept.
 - **Never push.** No `git push`, no `git remote add`, no `gh` commands, no PRs (the brief forbids PRs against cko-recruitment repos). Git is local only.
