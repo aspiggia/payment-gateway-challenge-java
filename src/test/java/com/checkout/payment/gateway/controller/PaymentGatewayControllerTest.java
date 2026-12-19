@@ -3,6 +3,8 @@ package com.checkout.payment.gateway.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServiceUnavailable;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -19,6 +21,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
@@ -224,5 +227,37 @@ class PaymentGatewayControllerTest {
         .andReturn().getResponse().getContentAsString();
 
     assertThat(body).doesNotContain("abc").doesNotContain(FAKE_CARD_ODD);
+  }
+
+  @Test
+  void returns502WithBankUnavailableCodeAndStoresNothingWhenBankIsDown() throws Exception {
+    org.mockito.Mockito.clearInvocations(paymentsRepository);
+    bank.expect(ExpectedCount.once(), requestTo("http://localhost:8080/payments"))
+        .andRespond(withServiceUnavailable());
+
+    String body = mvc.perform(MockMvcRequestBuilders.post("/payments")
+            .contentType(MediaType.APPLICATION_JSON).content(paymentJson(FAKE_CARD_ODD)))
+        .andExpect(status().isBadGateway())
+        .andExpect(jsonPath("$.code").value("bank_unavailable"))
+        .andReturn().getResponse().getContentAsString();
+
+    bank.verify();
+    assertThat(body).doesNotContain(FAKE_CARD_ODD).doesNotContain("503");
+    org.mockito.Mockito.verify(paymentsRepository, org.mockito.Mockito.never()).add(org.mockito.ArgumentMatchers.any());
+  }
+
+  @Test
+  void returns504WithOutcomeUnknownCodeAndStoresNothingWhenBankTimesOut() throws Exception {
+    org.mockito.Mockito.clearInvocations(paymentsRepository);
+    bank.expect(ExpectedCount.once(), requestTo("http://localhost:8080/payments"))
+        .andRespond(withException(new java.net.SocketTimeoutException()));
+
+    mvc.perform(MockMvcRequestBuilders.post("/payments")
+            .contentType(MediaType.APPLICATION_JSON).content(paymentJson(FAKE_CARD_ODD)))
+        .andExpect(status().isGatewayTimeout())
+        .andExpect(jsonPath("$.code").value("bank_outcome_unknown"));
+
+    bank.verify();
+    org.mockito.Mockito.verify(paymentsRepository, org.mockito.Mockito.never()).add(org.mockito.ArgumentMatchers.any());
   }
 }

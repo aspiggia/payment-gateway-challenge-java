@@ -1,9 +1,14 @@
 package com.checkout.payment.gateway.service;
 
+import com.checkout.payment.gateway.exception.BankOutcomeUnknownException;
+import com.checkout.payment.gateway.exception.BankUnavailableException;
 import com.checkout.payment.gateway.model.BankPaymentRequest;
 import com.checkout.payment.gateway.model.BankPaymentResponse;
+import java.net.ConnectException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
 /** Calls the acquiring bank once per payment; no retries (see ADR 0002). */
@@ -19,6 +24,26 @@ public class BankClient {
   }
 
   public BankPaymentResponse authorize(BankPaymentRequest request) {
-    return restTemplate.postForObject(bankUrl + "/payments", request, BankPaymentResponse.class);
+    BankPaymentResponse response;
+    try {
+      response = restTemplate.postForObject(bankUrl + "/payments", request, BankPaymentResponse.class);
+    } catch (ResourceAccessException ex) {
+      throw classifyIoFailure(ex);
+    } catch (RestClientException ex) {
+      // Bank 4xx/5xx or an unreadable body: the bank answered, so it did not charge the card.
+      throw new BankUnavailableException("Bank returned an unusable response", ex);
+    }
+    if (response == null || response.authorized() == null) {
+      throw new BankUnavailableException("Bank response has no authorized field");
+    }
+    return response;
+  }
+
+  // Only a refused connection proves the request was never sent; any other I/O failure is unknown.
+  private RuntimeException classifyIoFailure(ResourceAccessException ex) {
+    if (ex.getCause() instanceof ConnectException) {
+      return new BankUnavailableException("Bank connection refused", ex);
+    }
+    return new BankOutcomeUnknownException("Bank call failed, outcome unknown", ex);
   }
 }

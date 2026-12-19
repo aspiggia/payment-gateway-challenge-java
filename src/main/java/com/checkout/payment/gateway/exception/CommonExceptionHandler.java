@@ -3,6 +3,8 @@ package com.checkout.payment.gateway.exception;
 import com.checkout.payment.gateway.enums.PaymentStatus;
 import com.checkout.payment.gateway.model.ErrorResponse;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -12,6 +14,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 @ControllerAdvice
 public class CommonExceptionHandler {
+
+  private static final Logger LOG = LoggerFactory.getLogger(CommonExceptionHandler.class);
 
   @ExceptionHandler(PaymentNotFoundException.class)
   public ResponseEntity<ErrorResponse> handlePaymentNotFound(PaymentNotFoundException ex) {
@@ -33,6 +37,20 @@ public class CommonExceptionHandler {
   @ExceptionHandler(HttpMessageNotReadableException.class)
   public ResponseEntity<ErrorResponse> handleUnreadableBody(HttpMessageNotReadableException ex) {
     return rejected("Request body is not valid JSON or has a field of the wrong type", List.of());
+  }
+
+  @ExceptionHandler(BankUnavailableException.class)
+  public ResponseEntity<ErrorResponse> handleBankUnavailable(BankUnavailableException ex) {
+    LOG.warn("Bank unavailable: {}", ex.getMessage());
+    return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+        .body(ErrorResponse.of("bank_unavailable", "The acquiring bank is unavailable; no payment was made"));
+  }
+
+  @ExceptionHandler(BankOutcomeUnknownException.class)
+  public ResponseEntity<ErrorResponse> handleBankOutcomeUnknown(BankOutcomeUnknownException ex) {
+    LOG.warn("Bank outcome unknown: {}", ex.getMessage());
+    return ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT).body(ErrorResponse.of("bank_outcome_unknown",
+        "The acquiring bank did not answer; the payment may or may not have been made"));
   }
 
   private ResponseEntity<ErrorResponse> rejected(String message, List<ErrorResponse.FieldError> errors) {

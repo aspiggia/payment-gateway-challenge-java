@@ -5,6 +5,6 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record BankPaymentResponse(
-    boolean authorized,
+    Boolean authorized,
     @JsonProperty("authorization_code") String authorizationCode) {
 }
