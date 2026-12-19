@@ -1,5 +1,7 @@
 package com.checkout.payment.gateway.configuration;
 
+import com.checkout.payment.gateway.service.PaymentRequestValidator;
+import java.time.Clock;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.client.RestTemplateBuilder;
@@ -18,5 +20,15 @@ public class ApplicationConfiguration {
         .setConnectTimeout(connectTimeout)
         .setReadTimeout(readTimeout)
         .build();
+  }
+
+  @Bean
+  public Clock clock() {
+    return Clock.systemUTC();
+  }
+
+  @Bean
+  public PaymentRequestValidator paymentRequestValidator(Clock clock) {
+    return new PaymentRequestValidator(clock);
   }
 }

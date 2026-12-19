@@ -42,8 +42,9 @@ Each line gives the decision, the alternative considered and the reason. Decisio
 ### Validation and rejected requests
 - **Accepted currencies: `GBP`, `EUR`, `USD`** (the brief allows at most 3). Matching is case-sensitive, so `gbp` is rejected.
 - **Amount must be ≥ 1 and fit in an `int`.** The brief only says "integer"; zero or negative amounts make no sense for a charge.
+- **A card is valid until the end of its expiry month.** The check uses an injected `Clock`: expiring this month is accepted, last month is rejected (reported on the field `expiry_date`). Alternative: reject from the first day of the month; rejected as too strict.
 - **No Luhn check.** It isn't in the brief, and it would reject the simulator's own test cards (the simulator looks only at the last digit).
-- **Invalid input → `400`, status `Rejected`, the bank is not called, nothing is stored.** The brief defines Rejected as "no payment could be created", so there is no id to retrieve. `Rejected` is a request outcome, not a Payment status (see `GLOSSARY.md`). Invalid JSON or a wrong-typed field (`"amount": 10.5`) is treated the same way.
+- **Invalid input → `400`, status `Rejected`, the bank is not called, nothing is stored.** The brief defines Rejected as "no payment could be created", so there is no id to retrieve. `Rejected` is a request outcome, not a Payment status (see `GLOSSARY.md`). Invalid JSON or a wrong-typed field (`"amount": 10.5`) is treated the same way, with code `rejected` and an empty `errors` list for unreadable bodies (`accept-float-as-int=false` stops Jackson truncating `10.5` to `10`).
 
 ### Error format
 - **One error shape for every failure:** `{ "status", "code", "message", "errors": [{ "field", "message" }] }`. It extends the skeleton's `ErrorResponse`. RFC 7807 `ProblemDetail` was considered and rejected as more than this API needs. Messages never contain submitted values.

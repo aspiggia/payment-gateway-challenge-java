@@ -1,12 +1,15 @@
 package com.checkout.payment.gateway.service;
 
 import com.checkout.payment.gateway.enums.PaymentStatus;
+import com.checkout.payment.gateway.exception.InvalidPaymentRequestException;
 import com.checkout.payment.gateway.exception.PaymentNotFoundException;
 import com.checkout.payment.gateway.model.BankPaymentRequest;
 import com.checkout.payment.gateway.model.BankPaymentResponse;
+import com.checkout.payment.gateway.model.ErrorResponse;
 import com.checkout.payment.gateway.model.Payment;
 import com.checkout.payment.gateway.model.PostPaymentRequest;
 import com.checkout.payment.gateway.repository.PaymentsRepository;
+import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,10 +22,13 @@ public class PaymentGatewayService {
 
   private final PaymentsRepository paymentsRepository;
   private final BankClient bankClient;
+  private final PaymentRequestValidator validator;
 
-  public PaymentGatewayService(PaymentsRepository paymentsRepository, BankClient bankClient) {
+  public PaymentGatewayService(PaymentsRepository paymentsRepository, BankClient bankClient,
+      PaymentRequestValidator validator) {
     this.paymentsRepository = paymentsRepository;
     this.bankClient = bankClient;
+    this.validator = validator;
   }
 
   public Payment getPaymentById(UUID id) {
@@ -31,6 +37,10 @@ public class PaymentGatewayService {
   }
 
   public Payment processPayment(PostPaymentRequest request) {
+    List<ErrorResponse.FieldError> errors = validator.validate(request);
+    if (!errors.isEmpty()) {
+      throw new InvalidPaymentRequestException(errors);
+    }
     BankPaymentResponse bankResponse = bankClient.authorize(toBankRequest(request));
     Payment payment = toPayment(request, bankResponse);
     paymentsRepository.add(payment);
