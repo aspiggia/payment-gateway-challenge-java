@@ -4,7 +4,7 @@ import com.checkout.payment.gateway.enums.PaymentStatus;
 import java.util.UUID;
 
 /** The API view of a Payment, returned by both POST and GET. Never carries the authorization code. */
-public record PostPaymentResponse(
+public record PaymentResponse(
     UUID id,
     PaymentStatus status,
     String cardNumberLastFour,
@@ -13,8 +13,8 @@ public record PostPaymentResponse(
     String currency,
     int amount) {
 
-  public static PostPaymentResponse from(Payment payment) {
-    return new PostPaymentResponse(payment.id(), payment.status(), payment.cardNumberLastFour(),
+  public static PaymentResponse from(Payment payment) {
+    return new PaymentResponse(payment.id(), payment.status(), payment.cardNumberLastFour(),
         payment.expiryMonth(), payment.expiryYear(), payment.currency(), payment.amount());
   }
 }

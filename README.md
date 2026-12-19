@@ -36,7 +36,8 @@ Each line gives the decision, the alternative considered and the reason. Decisio
 
 ### API shape
 - **`POST /payments` returns `201 Created` with a `Location: /payments/{id}` header for both `Authorized` and `Declined`.** A Payment was created either way; a decline is a business outcome, not an error. The alternative, `200`, hides that a resource now exists. The paths are plural (`/payments`, `/payments/{id}`), fixing the skeleton's `/payment/{id}`.
-- **One response record for POST and GET**, built from the stored `Payment`, so the two can't drift apart.
+- **All JSON fields are snake_case** (`card_number_last_four`, `expiry_month`, error bodies too), set once with `spring.jackson.property-naming-strategy=SNAKE_CASE`. It matches the brief's request fields and the bank simulator, so there is one convention instead of two.
+- **One `PaymentResponse` record for POST and GET** (the brief's two response tables are identical), built from the stored `Payment`, so the two can't drift apart.
 
 ### Validation and rejected requests
 - **Accepted currencies: `GBP`, `EUR`, `USD`** (the brief allows at most 3). Matching is case-sensitive, so `gbp` is rejected.

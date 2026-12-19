@@ -1,7 +1,7 @@
 package com.checkout.payment.gateway.controller;
 
 import com.checkout.payment.gateway.model.PostPaymentRequest;
-import com.checkout.payment.gateway.model.PostPaymentResponse;
+import com.checkout.payment.gateway.model.PaymentResponse;
 import com.checkout.payment.gateway.service.PaymentGatewayService;
 import java.net.URI;
 import java.util.UUID;
@@ -24,14 +24,14 @@ public class PaymentGatewayController {
   }
 
   @PostMapping
-  public ResponseEntity<PostPaymentResponse> processPayment(@RequestBody PostPaymentRequest request) {
-    PostPaymentResponse response = PostPaymentResponse.from(paymentGatewayService.processPayment(request));
+  public ResponseEntity<PaymentResponse> processPayment(@RequestBody PostPaymentRequest request) {
+    PaymentResponse response = PaymentResponse.from(paymentGatewayService.processPayment(request));
     URI location = URI.create("/payments/" + response.id());
     return ResponseEntity.created(location).body(response);
   }
 
   @GetMapping("/{id}")
-  public PostPaymentResponse getPayment(@PathVariable UUID id) {
-    return PostPaymentResponse.from(paymentGatewayService.getPaymentById(id));
+  public PaymentResponse getPayment(@PathVariable UUID id) {
+    return PaymentResponse.from(paymentGatewayService.getPaymentById(id));
   }
 }

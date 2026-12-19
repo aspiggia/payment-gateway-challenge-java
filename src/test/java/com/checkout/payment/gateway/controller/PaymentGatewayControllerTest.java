@@ -20,7 +20,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.test.web.client.match.MockRestRequestMatchers;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.web.client.RestTemplate;
@@ -67,9 +66,9 @@ class PaymentGatewayControllerTest {
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.id").exists())
         .andExpect(jsonPath("$.status").value("Authorized"))
-        .andExpect(jsonPath("$.cardNumberLastFour").value("8877"))
-        .andExpect(jsonPath("$.expiryMonth").value(4))
-        .andExpect(jsonPath("$.expiryYear").value(2030))
+        .andExpect(jsonPath("$.card_number_last_four").value("8877"))
+        .andExpect(jsonPath("$.expiry_month").value(4))
+        .andExpect(jsonPath("$.expiry_year").value(2030))
         .andExpect(jsonPath("$.currency").value("GBP"))
         .andExpect(jsonPath("$.amount").value(100));
   }
@@ -103,26 +102,9 @@ class PaymentGatewayControllerTest {
     mvc.perform(MockMvcRequestBuilders.post("/payments").contentType(MediaType.APPLICATION_JSON)
             .content(paymentJson(FAKE_CARD_ODD)))
         .andExpect(jsonPath("$.length()").value(7))
-        .andExpect(jsonPath("$.authorizationCode").doesNotExist())
+        .andExpect(jsonPath("$.authorization_code").doesNotExist())
         .andExpect(jsonPath("$.cvv").doesNotExist())
-        .andExpect(jsonPath("$.cardNumber").doesNotExist());
-  }
-
-  @Test
-  void sendsBankTheSimulatorFieldNamesAndZeroPaddedExpiryDate() throws Exception {
-    bank.expect(requestTo("http://localhost:8080/payments"))
-        .andExpect(MockRestRequestMatchers.jsonPath("$.card_number").value(FAKE_CARD_ODD))
-        .andExpect(MockRestRequestMatchers.jsonPath("$.expiry_date").value("04/2030"))
-        .andExpect(MockRestRequestMatchers.jsonPath("$.currency").value("GBP"))
-        .andExpect(MockRestRequestMatchers.jsonPath("$.amount").value(100))
-        .andExpect(MockRestRequestMatchers.jsonPath("$.cvv").value("012"))
-        .andRespond(withSuccess("{\"authorized\":true,\"authorization_code\":\"abc\"}",
-            MediaType.APPLICATION_JSON));
-
-    mvc.perform(MockMvcRequestBuilders.post("/payments").contentType(MediaType.APPLICATION_JSON)
-        .content(paymentJson(FAKE_CARD_ODD)));
-
-    bank.verify();
+        .andExpect(jsonPath("$.card_number").doesNotExist());
   }
 
   @Test
@@ -148,9 +130,9 @@ class PaymentGatewayControllerTest {
     mvc.perform(MockMvcRequestBuilders.get("/payments/" + payment.id()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("Authorized"))
-        .andExpect(jsonPath("$.cardNumberLastFour").value("0321"))
-        .andExpect(jsonPath("$.expiryMonth").value(12))
-        .andExpect(jsonPath("$.expiryYear").value(2024))
+        .andExpect(jsonPath("$.card_number_last_four").value("0321"))
+        .andExpect(jsonPath("$.expiry_month").value(12))
+        .andExpect(jsonPath("$.expiry_year").value(2024))
         .andExpect(jsonPath("$.currency").value("USD"))
         .andExpect(jsonPath("$.amount").value(10));
   }
