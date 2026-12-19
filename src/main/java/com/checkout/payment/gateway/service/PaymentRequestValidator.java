@@ -31,6 +31,20 @@ public class PaymentRequestValidator {
     return errors;
   }
 
+  /** The header is optional; when present it must be non-blank and at most 255 characters. */
+  public List<FieldError> validateIdempotencyKey(String key) {
+    if (key == null) {
+      return List.of();
+    }
+    if (key.isBlank()) {
+      return List.of(new FieldError("Idempotency-Key", "must not be blank"));
+    }
+    if (key.length() > 255) {
+      return List.of(new FieldError("Idempotency-Key", "must be at most 255 characters"));
+    }
+    return List.of();
+  }
+
   private void checkCardNumber(String cardNumber, List<FieldError> errors) {
     if (cardNumber == null) {
       errors.add(new FieldError("card_number", "is required"));

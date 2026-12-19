@@ -53,6 +53,31 @@ public class CommonExceptionHandler {
         "The acquiring bank did not answer; the payment may or may not have been made"));
   }
 
+  @ExceptionHandler(IdempotencyConflictException.class)
+  public ResponseEntity<ErrorResponse> handleIdempotencyConflict(IdempotencyConflictException ex) {
+    return ResponseEntity.status(HttpStatus.CONFLICT).body(ErrorResponse.of("idempotency_conflict",
+        "This Idempotency-Key was already used with a different request"));
+  }
+
+  @ExceptionHandler(IdempotencyRequestInProgressException.class)
+  public ResponseEntity<ErrorResponse> handleIdempotencyInProgress(
+      IdempotencyRequestInProgressException ex) {
+    return ResponseEntity.status(HttpStatus.CONFLICT).body(ErrorResponse.of(
+        "idempotency_request_in_progress", "A request with this Idempotency-Key is still in progress"));
+  }
+
+  // Last resort. Framework exceptions (wrong method, unsupported media type) keep their own status.
+  @ExceptionHandler(Exception.class)
+  public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) {
+    if (ex instanceof org.springframework.web.ErrorResponse frameworkError) {
+      return ResponseEntity.status(frameworkError.getStatusCode())
+          .body(ErrorResponse.of("request_error", "The request could not be processed"));
+    }
+    LOG.error("Unexpected error: {}", ex.getClass().getName());
+    return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+        .body(ErrorResponse.of("internal_error", "Unexpected error; no payment details were exposed"));
+  }
+
   private ResponseEntity<ErrorResponse> rejected(String message, List<ErrorResponse.FieldError> errors) {
     return ResponseEntity.badRequest().body(
         new ErrorResponse(PaymentStatus.REJECTED.getName(), "rejected", message, errors));

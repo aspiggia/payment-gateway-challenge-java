@@ -23,7 +23,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.mock.http.client.MockClientHttpResponse;
 import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.servlet.MockMvc;
@@ -122,11 +121,7 @@ class IdempotentPaymentsTest {
           } catch (Exception e) {
             throw new AssertionError(e);
           }
-          return new MockClientHttpResponse(AUTHORIZED.getBytes(), org.springframework.http.HttpStatus.OK) {
-            {
-              getHeaders().setContentType(MediaType.APPLICATION_JSON);
-            }
-          };
+          return withSuccess(AUTHORIZED, MediaType.APPLICATION_JSON).createResponse(request);
         });
 
     post(key, CARD).andExpect(status().isCreated());
@@ -149,8 +144,8 @@ class IdempotentPaymentsTest {
   void aNewKeyMakesANewAttemptAfterAStoredFailure() throws Exception {
     bank.expect(ExpectedCount.once(), requestTo("http://localhost:8080/payments"))
         .andRespond(withServiceUnavailable());
-    post(key, CARD).andExpect(status().isBadGateway());
     bankExpects(ExpectedCount.once());
+    post(key, CARD).andExpect(status().isBadGateway());
 
     post(UUID.randomUUID().toString(), CARD).andExpect(status().isCreated());
     bank.verify();
