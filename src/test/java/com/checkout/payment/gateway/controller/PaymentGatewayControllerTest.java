@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -71,6 +72,18 @@ class PaymentGatewayControllerTest {
         .andExpect(jsonPath("$.expiryYear").value(2030))
         .andExpect(jsonPath("$.currency").value("GBP"))
         .andExpect(jsonPath("$.amount").value(100));
+  }
+
+  @Test
+  void pointsLocationHeaderAtTheCreatedPayment() throws Exception {
+    bankAnswers("{\"authorized\":true,\"authorization_code\":\"abc\"}");
+
+    String body = mvc.perform(MockMvcRequestBuilders.post("/payments")
+            .contentType(MediaType.APPLICATION_JSON).content(paymentJson(FAKE_CARD_ODD)))
+        .andExpect(header().string("Location", org.hamcrest.Matchers.matchesPattern("/payments/[0-9a-f-]{36}")))
+        .andReturn().getResponse().getContentAsString();
+
+    assertThat(body).contains("\"id\"");
   }
 
   @Test
