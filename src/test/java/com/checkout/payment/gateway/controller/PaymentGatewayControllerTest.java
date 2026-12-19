@@ -123,7 +123,7 @@ class PaymentGatewayControllerTest {
 
   @Test
   void whenPaymentWithIdExistThenCorrectPaymentIsReturned() throws Exception {
-    Payment payment = new Payment(UUID.randomUUID(), PaymentStatus.AUTHORIZED, "0321", 12, 2024,
+    Payment payment = new Payment(UUID.randomUUID(), PaymentStatus.AUTHORIZED, "0321", 12, 2030,
         "USD", 10, "code");
     paymentsRepository.add(payment);
 
@@ -132,14 +132,39 @@ class PaymentGatewayControllerTest {
         .andExpect(jsonPath("$.status").value("Authorized"))
         .andExpect(jsonPath("$.card_number_last_four").value("0321"))
         .andExpect(jsonPath("$.expiry_month").value(12))
-        .andExpect(jsonPath("$.expiry_year").value(2024))
+        .andExpect(jsonPath("$.expiry_year").value(2030))
         .andExpect(jsonPath("$.currency").value("USD"))
         .andExpect(jsonPath("$.amount").value(10));
   }
 
   @Test
-  void whenPaymentWithIdDoesNotExistThen404IsReturned() throws Exception {
+  void returnsPaymentWithoutAuthorizationCodeOrFullCardNumber() throws Exception {
+    Payment payment = new Payment(UUID.randomUUID(), PaymentStatus.AUTHORIZED, "8877", 4, 2030,
+        "GBP", 100, "secret-code");
+    paymentsRepository.add(payment);
+
+    String body = mvc.perform(MockMvcRequestBuilders.get("/payments/" + payment.id()))
+        .andExpect(jsonPath("$.length()").value(7))
+        .andExpect(jsonPath("$.authorization_code").doesNotExist())
+        .andReturn().getResponse().getContentAsString();
+
+    assertThat(body).doesNotContain(FAKE_CARD_ODD).doesNotContain("secret-code");
+  }
+
+  @Test
+  void returns404WithErrorBodyWhenPaymentDoesNotExist() throws Exception {
     mvc.perform(MockMvcRequestBuilders.get("/payments/" + UUID.randomUUID()))
-        .andExpect(status().isNotFound());
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("payment_not_found"))
+        .andExpect(jsonPath("$.message").value("Payment not found"))
+        .andExpect(jsonPath("$.errors").isEmpty())
+        .andExpect(jsonPath("$.status").doesNotExist());
+  }
+
+  @Test
+  void returns404WhenPaymentIdIsMalformed() throws Exception {
+    mvc.perform(MockMvcRequestBuilders.get("/payments/not-a-uuid"))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("payment_not_found"));
   }
 }
