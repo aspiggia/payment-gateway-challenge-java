@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
 
 /** Calls the acquiring bank once per payment; no retries (see ADR 0002). */
@@ -29,6 +30,9 @@ public class BankClient {
       response = restTemplate.postForObject(bankUrl + "/payments", request, BankPaymentResponse.class);
     } catch (ResourceAccessException ex) {
       throw classifyIoFailure(ex);
+    } catch (RestClientResponseException ex) {
+      throw new BankUnavailableException("Bank returned an error status", ex,
+          ex.getStatusCode().value());
     } catch (RestClientException ex) {
       // Bank 4xx/5xx or an unreadable body: the bank answered, so it did not charge the card.
       throw new BankUnavailableException("Bank returned an unusable response", ex);

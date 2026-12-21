@@ -17,6 +17,8 @@ public class CommonExceptionHandler {
 
   private static final Logger LOG = LoggerFactory.getLogger(CommonExceptionHandler.class);
 
+  private static final int TOP_FRAMES = 5;
+
   @ExceptionHandler(PaymentNotFoundException.class)
   public ResponseEntity<ErrorResponse> handlePaymentNotFound(PaymentNotFoundException ex) {
     return paymentNotFound();
@@ -41,14 +43,25 @@ public class CommonExceptionHandler {
 
   @ExceptionHandler(BankUnavailableException.class)
   public ResponseEntity<ErrorResponse> handleBankUnavailable(BankUnavailableException ex) {
-    LOG.warn("Bank unavailable: {}", ex.getMessage());
+    Integer bankStatus = ex.getBankStatus();
+    String cause = ex.getCause() == null ? "none" : ex.getCause().getClass().getName();
+    // A bank 4xx means the gateway sent a bad request, which is a gateway bug, not a bank outage.
+    if (bankStatus != null && bankStatus >= 400 && bankStatus < 500) {
+      LOG.error("Bank rejected the gateway request: {} (cause={}, bank_status={})",
+          ex.getMessage(), cause, bankStatus);
+    } else {
+      LOG.warn("Bank unavailable: {} (cause={}, bank_status={})", ex.getMessage(), cause,
+          bankStatus == null ? "none" : bankStatus);
+    }
     return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
         .body(ErrorResponse.of("bank_unavailable", "The acquiring bank is unavailable; no payment was made"));
   }
 
   @ExceptionHandler(BankOutcomeUnknownException.class)
   public ResponseEntity<ErrorResponse> handleBankOutcomeUnknown(BankOutcomeUnknownException ex) {
-    LOG.warn("Bank outcome unknown: {}", ex.getMessage());
+    // ERROR: money may have moved without the gateway knowing.
+    LOG.error("Bank outcome unknown: {} (cause={})", ex.getMessage(),
+        ex.getCause() == null ? "none" : ex.getCause().getClass().getName());
     return ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT).body(ErrorResponse.of("bank_outcome_unknown",
         "The acquiring bank did not answer; the payment may or may not have been made"));
   }
@@ -73,9 +86,19 @@ public class CommonExceptionHandler {
       return ResponseEntity.status(frameworkError.getStatusCode())
           .body(ErrorResponse.of("request_error", "The request could not be processed"));
     }
-    LOG.error("Unexpected error: {}", ex.getClass().getName());
+    // Never getMessage() or the exception itself: messages can contain submitted values.
+    LOG.error("Unexpected error: {} at {}", ex.getClass().getName(), topFrames(ex));
     return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
         .body(ErrorResponse.of("internal_error", "Unexpected error; no payment details were exposed"));
+  }
+
+  private static String topFrames(Exception ex) {
+    StackTraceElement[] frames = ex.getStackTrace();
+    StringBuilder where = new StringBuilder();
+    for (int i = 0; i < Math.min(frames.length, TOP_FRAMES); i++) {
+      where.append(i == 0 ? "" : " <- ").append(frames[i]);
+    }
+    return where.toString();
   }
 
   private ResponseEntity<ErrorResponse> rejected(String message, List<ErrorResponse.FieldError> errors) {

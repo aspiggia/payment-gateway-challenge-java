@@ -1,6 +1,8 @@
 package com.checkout.payment.gateway.service;
 
 import com.checkout.payment.gateway.enums.PaymentStatus;
+import com.checkout.payment.gateway.exception.BankOutcomeUnknownException;
+import com.checkout.payment.gateway.exception.BankUnavailableException;
 import com.checkout.payment.gateway.exception.IdempotencyConflictException;
 import com.checkout.payment.gateway.exception.IdempotencyRequestInProgressException;
 import com.checkout.payment.gateway.exception.InvalidPaymentRequestException;
@@ -18,9 +20,13 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -36,11 +42,16 @@ public class PaymentGatewayService {
   private final BankClient bankClient;
   private final PaymentRequestValidator validator;
   private final IdempotencyStore idempotencyStore;
+  private final MeterRegistry meterRegistry;
+  private final Timer bankTimer;
   // Random per process, never persisted or logged.
   private final byte[] fingerprintKey = new byte[32];
 
   public PaymentGatewayService(PaymentsRepository paymentsRepository, BankClient bankClient,
-      PaymentRequestValidator validator, IdempotencyStore idempotencyStore) {
+      PaymentRequestValidator validator, IdempotencyStore idempotencyStore,
+      MeterRegistry meterRegistry) {
+    this.meterRegistry = meterRegistry;
+    this.bankTimer = meterRegistry.timer("bank.call.duration");
     this.idempotencyStore = idempotencyStore;
     new SecureRandom().nextBytes(fingerprintKey);
     this.paymentsRepository = paymentsRepository;
@@ -49,7 +60,6 @@ public class PaymentGatewayService {
   }
 
   public Payment getPaymentById(UUID id) {
-    LOG.debug("Requesting access to to payment with ID {}", id);
     return paymentsRepository.get(id).orElseThrow(() -> new PaymentNotFoundException(id));
   }
 
@@ -78,6 +88,8 @@ public class PaymentGatewayService {
     List<ErrorResponse.FieldError> errors = new ArrayList<>(validator.validate(request));
     errors.addAll(validator.validateIdempotencyKey(idempotencyKey));
     if (!errors.isEmpty()) {
+      countOutcome("rejected");
+      LOG.info("Payment outcome=Rejected errors={}", errors.size());
       throw new InvalidPaymentRequestException(errors);
     }
   }
@@ -97,11 +109,30 @@ public class PaymentGatewayService {
   }
 
   private Payment authorizeAndStore(PostPaymentRequest request) {
-    BankPaymentResponse bankResponse = bankClient.authorize(toBankRequest(request));
+    long start = System.nanoTime();
+    BankPaymentResponse bankResponse;
+    try {
+      bankResponse = bankClient.authorize(toBankRequest(request));
+    } catch (BankUnavailableException e) {
+      countOutcome("bank_unavailable");
+      throw e;
+    } catch (BankOutcomeUnknownException e) {
+      countOutcome("bank_outcome_unknown");
+      throw e;
+    } finally {
+      bankTimer.record(System.nanoTime() - start, TimeUnit.NANOSECONDS);
+    }
+    long latencyMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
     Payment payment = toPayment(request, bankResponse);
     paymentsRepository.add(payment);
-    LOG.info("Payment {} {}", payment.id(), payment.status().getName());
+    countOutcome(payment.status().getName().toLowerCase(Locale.ROOT));
+    LOG.info("Payment outcome={} payment_id={} bank_latency_ms={}", payment.status().getName(),
+        payment.id(), latencyMs);
     return payment;
+  }
+
+  private void countOutcome(String outcome) {
+    meterRegistry.counter("payments", "outcome", outcome).increment();
   }
 
   // HMAC, not a plain hash: card number and CVV are low-entropy and could be brute-forced from a hash.

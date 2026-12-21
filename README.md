@@ -61,3 +61,12 @@ Each line gives the decision, the alternative considered and the reason. Decisio
 - **Request fingerprint is an HMAC-SHA256 with a random per-process key,** not a plain hash. A plain hash of card number and CVV can be brute-forced.
 - **A blank or over-255-character key is `400` Rejected** (field `Idempotency-Key`). Error codes: `idempotency_conflict` and `idempotency_request_in_progress` (both `409`). An unexpected exception becomes `500 internal_error` with a fixed message, and is stored and replayed like any other outcome.
 - **Known limits (production would differ):** keys aren't scoped per merchant (there is no authentication; production would use `merchantId + key`) and never expire (in-memory store; production would use a TTL such as 24 h). After a timeout the bank may have authorised, so a retry with a *new* key can duplicate the charge; this needs an idempotency key towards the acquirer or reconciliation.
+
+## Observability
+- Every log line carries a request id (`X-Request-Id` from the merchant if it is up to 64 characters of `[A-Za-z0-9-]`, otherwise a generated UUID), which is also returned in the response header.
+- One log line per payment outcome (payment id, outcome, bank latency; never card data). Bank unavailable (`502`) is `WARN`; outcome unknown (`504`) and a bank `4xx` are `ERROR`.
+- Metrics: counter `payments` tagged `outcome` (`authorized`, `declined`, `rejected`, `bank_unavailable`, `bank_outcome_unknown`; replays are not counted) and timer `bank.call.duration`. Only `health` and `metrics` are exposed. `spring-boot-starter-actuator` is the only new dependency: it provides health and Micrometer.
+- Read them: `curl localhost:8090/actuator/health`, `curl localhost:8090/actuator/metrics/payments`, `curl 'localhost:8090/actuator/metrics/payments?tag=outcome:declined'`.
+
+### Alerting (not implemented)
+The app only exposes the counters. A monitoring system would scrape them and own the alert rules, for example: a decline rate well above its usual level (relative, with a minimum volume, not a fixed threshold), any `bank_outcome_unknown` at all, and no payment traffic for a while.
