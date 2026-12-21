@@ -6,6 +6,15 @@ A small REST API that lets a merchant process a card payment through an acquirin
 - JDK 17
 - Docker
 
+## How I used AI
+
+I built this with an AI coding agent, using Matt Pocock's skills, and kept the decisions and the review for myself.
+
+1. **Decisions first.** With `grill-with-docs` I went through the brief interactively and settled every design decision before writing code. The results are the decisions section below, the ADRs in [`docs/adr/`](docs/adr/) and the [`GLOSSARY.md`](GLOSSARY.md).
+2. **Tickets.** From those decisions I generated small, ordered tickets in [`.scratch/payment-gateway/issues/`](.scratch/payment-gateway/issues/), each with explicit acceptance criteria.
+3. **One ticket at a time.** The agent implemented each ticket following [`CLAUDE.md`](CLAUDE.md) and [`docs/agents/working-agreement.md`](docs/agents/working-agreement.md): test-first for the core logic, no network in unit tests, no card data in logs, one local commit per ticket.
+4. **My review after every ticket.** I reviewed the code and tests of each ticket before starting the next. What I found became follow-up tickets (`01a`, `06a`, `08a`, `08b`), for example treating an unreadable `200` from the bank as an unknown outcome rather than a certain decline. The starter skeleton's defects are listed in [`docs/skeleton-review.md`](docs/skeleton-review.md).
+
 ## Running it
 
 - **Everything in Docker:** `docker compose up --build` starts the bank simulator and the gateway (port `8090`). The gateway reaches the bank at `http://bank_simulator:8080` via the `BANK_URL` environment variable.
