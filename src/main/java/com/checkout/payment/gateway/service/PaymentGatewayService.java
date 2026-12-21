@@ -158,7 +158,8 @@ public class PaymentGatewayService {
   private Payment toPayment(PostPaymentRequest request, BankPaymentResponse bankResponse) {
     String cardNumber = request.cardNumber();
     String lastFour = cardNumber.substring(cardNumber.length() - 4);
-    PaymentStatus status = bankResponse.authorized() ? PaymentStatus.AUTHORIZED : PaymentStatus.DECLINED;
+    PaymentStatus status =
+        bankResponse.authorized() ? PaymentStatus.AUTHORIZED : PaymentStatus.DECLINED;
     String authorizationCode = bankResponse.authorized() ? bankResponse.authorizationCode() : "";
     return new Payment(UUID.randomUUID(), status, lastFour, request.expiryMonth(),
         request.expiryYear(), request.currency(), request.amount(), authorizationCode);
