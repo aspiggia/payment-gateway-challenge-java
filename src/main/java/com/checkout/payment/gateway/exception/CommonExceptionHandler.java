@@ -2,9 +2,11 @@ package com.checkout.payment.gateway.exception;
 
 import com.checkout.payment.gateway.enums.PaymentStatus;
 import com.checkout.payment.gateway.model.ErrorResponse;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -18,6 +20,12 @@ public class CommonExceptionHandler {
   private static final Logger LOG = LoggerFactory.getLogger(CommonExceptionHandler.class);
 
   private static final int TOP_FRAMES = 5;
+
+  private final MeterRegistry meterRegistry;
+
+  public CommonExceptionHandler(MeterRegistry meterRegistry) {
+    this.meterRegistry = meterRegistry;
+  }
 
   @ExceptionHandler(PaymentNotFoundException.class)
   public ResponseEntity<ErrorResponse> handlePaymentNotFound(PaymentNotFoundException ex) {
@@ -38,13 +46,15 @@ public class CommonExceptionHandler {
   // Not JSON, or a wrong-typed field. The message is fixed: Jackson's would echo the submitted value.
   @ExceptionHandler(HttpMessageNotReadableException.class)
   public ResponseEntity<ErrorResponse> handleUnreadableBody(HttpMessageNotReadableException ex) {
+    meterRegistry.counter("payments", "outcome", "rejected").increment();
+    LOG.info("Payment outcome=Rejected errors=0");
     return rejected("Request body is not valid JSON or has a field of the wrong type", List.of());
   }
 
   @ExceptionHandler(BankUnavailableException.class)
   public ResponseEntity<ErrorResponse> handleBankUnavailable(BankUnavailableException ex) {
     Integer bankStatus = ex.getBankStatus();
-    String cause = ex.getCause() == null ? "none" : ex.getCause().getClass().getName();
+    String cause = causeClass(ex);
     // A bank 4xx means the gateway sent a bad request, which is a gateway bug, not a bank outage.
     if (bankStatus != null && bankStatus >= 400 && bankStatus < 500) {
       LOG.error("Bank rejected the gateway request: {} (cause={}, bank_status={})",
@@ -61,7 +71,7 @@ public class CommonExceptionHandler {
   public ResponseEntity<ErrorResponse> handleBankOutcomeUnknown(BankOutcomeUnknownException ex) {
     // ERROR: money may have moved without the gateway knowing.
     LOG.error("Bank outcome unknown: {} (cause={})", ex.getMessage(),
-        ex.getCause() == null ? "none" : ex.getCause().getClass().getName());
+        causeClass(ex));
     return ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT).body(ErrorResponse.of("bank_outcome_unknown",
         "The acquiring bank did not answer; the payment may or may not have been made"));
   }
@@ -90,6 +100,11 @@ public class CommonExceptionHandler {
     LOG.error("Unexpected error: {} at {}", ex.getClass().getName(), topFrames(ex));
     return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
         .body(ErrorResponse.of("internal_error", "Unexpected error; no payment details were exposed"));
+  }
+
+  // Class only, never the message: it can carry the bank URL or body.
+  private static String causeClass(Exception ex) {
+    return ex.getCause() == null ? "none" : NestedExceptionUtils.getMostSpecificCause(ex).getClass().getName();
   }
 
   private static String topFrames(Exception ex) {

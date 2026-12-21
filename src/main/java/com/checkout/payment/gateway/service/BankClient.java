@@ -34,7 +34,7 @@ public class BankClient {
       throw new BankUnavailableException("Bank returned an error status", ex,
           ex.getStatusCode().value());
     } catch (RestClientException ex) {
-      // Bank 4xx/5xx or an unreadable body: the bank answered, so it did not charge the card.
+      // Only an unreadable body gets here (error statuses are caught above): the bank answered, so it did not charge the card.
       throw new BankUnavailableException("Bank returned an unusable response", ex);
     }
     if (response == null || response.authorized() == null) {

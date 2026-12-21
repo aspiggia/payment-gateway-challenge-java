@@ -122,7 +122,39 @@ class ObservabilityTest {
 
     post(BODY).andExpect(status().isGatewayTimeout());
 
-    assertThat(output.getOut()).containsPattern("ERROR.*Bank outcome unknown.*cause=.*ResourceAccessException");
+    assertThat(output.getOut()).containsPattern("ERROR.*Bank outcome unknown.*cause=java.net.SocketTimeoutException");
+  }
+
+  @Test
+  void refusedConnectionIsLoggedWithConnectException(CapturedOutput output) throws Exception {
+    bank.expect(requestTo("http://localhost:8080/payments"))
+        .andRespond(withException(new java.net.ConnectException()));
+
+    post(BODY).andExpect(status().isBadGateway());
+
+    assertThat(output.getOut()).contains("cause=java.net.ConnectException")
+        .doesNotContain("ResourceAccessException");
+  }
+
+  @Test
+  void connectionResetIsLoggedWithSocketException(CapturedOutput output) throws Exception {
+    bank.expect(requestTo("http://localhost:8080/payments"))
+        .andRespond(withException(new java.net.SocketException()));
+
+    post(BODY).andExpect(status().isGatewayTimeout());
+
+    assertThat(output.getOut()).contains("cause=java.net.SocketException")
+        .doesNotContain("ResourceAccessException");
+  }
+
+  @Test
+  void validationFailureAndUnreadableBodyEachCountOneRejected() throws Exception {
+    double before = count("rejected");
+
+    post("{\"card_number\":\"1\"}").andExpect(status().isBadRequest());
+    post("not json").andExpect(status().isBadRequest());
+
+    assertThat(count("rejected")).isEqualTo(before + 2);
   }
 
   @Test
@@ -169,15 +201,8 @@ class ObservabilityTest {
   }
 
   @Test
-  void unsupportedContentTypeStaysA415WithTheStandardErrorShape() throws Exception {
-    mvc.perform(MockMvcRequestBuilders.post("/payments").contentType(MediaType.TEXT_PLAIN).content("x"))
-        .andExpect(status().isUnsupportedMediaType())
-        .andExpect(jsonPath("$.code").value("request_error"));
-  }
-
-  @Test
   void unexpectedErrorLogsClassAndLocationButNotTheMessage(CapturedOutput output) {
-    var handler = new com.checkout.payment.gateway.exception.CommonExceptionHandler();
+    var handler = new com.checkout.payment.gateway.exception.CommonExceptionHandler(registry);
 
     var response = handler.handleUnexpected(new NumberFormatException("For input string: " + CARD));
 

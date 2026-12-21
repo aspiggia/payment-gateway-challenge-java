@@ -260,4 +260,11 @@ class PaymentGatewayControllerTest {
     bank.verify();
     org.mockito.Mockito.verify(paymentsRepository, org.mockito.Mockito.never()).add(org.mockito.ArgumentMatchers.any());
   }
+
+  @Test
+  void unsupportedContentTypeStaysA415WithTheStandardErrorShape() throws Exception {
+    mvc.perform(MockMvcRequestBuilders.post("/payments").contentType(MediaType.TEXT_PLAIN).content("x"))
+        .andExpect(status().isUnsupportedMediaType())
+        .andExpect(jsonPath("$.code").value("request_error"));
+  }
 }
