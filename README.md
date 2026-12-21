@@ -1,23 +1,10 @@
-# Instructions for candidates
+# Payment gateway
 
-This is the Java version of the Payment Gateway challenge. If you haven't already read this [README.md](https://github.com/cko-recruitment/) on the details of this exercise, please do so now.
+A small REST API that lets a merchant process a card payment through an acquiring bank (simulated) and retrieve it later. `POST /payments` validates the request, calls the bank and stores the result; `GET /payments/{id}` returns a stored payment with the card masked to its last four digits.
 
 ## Requirements
 - JDK 17
 - Docker
-
-## Template structure
-
-src/ - A skeleton SpringBoot Application
-
-test/ - Some simple JUnit tests
-
-imposters/ - contains the bank simulator configuration. Don't change this
-
-.editorconfig - don't change this. It ensures a consistent set of rules for submissions when reformatting code
-
-docker-compose.yml - configures the bank simulator and the gateway
-
 
 ## Running it
 
@@ -31,10 +18,23 @@ curl -i -X POST localhost:8090/payments -H 'Content-Type: application/json' \
   -d '{"card_number":"2222405343248877","expiry_month":4,"expiry_year":2030,"currency":"GBP","amount":100,"cvv":"123"}'
 ```
 
-## API Documentation
-For documentation openAPI is included, and it can be found under the following url: **http://localhost:8090/swagger-ui/index.html**
+## Testing
 
-**Feel free to change the structure of the solution, use a different library etc.**
+- `./gradlew test`: unit and API tests. They need no Docker; run them with the simulator stopped.
+- `./gradlew e2eTest`: one end-to-end test against the real simulator (odd last digit `Authorized`, even `Declined`, `0` gives `502`). Start the simulator first with `docker compose up bank_simulator`; if it isn't running the test fails with a clear message.
+
+## API
+
+Swagger UI: **http://localhost:8090/swagger-ui/index.html**
+
+```
+# Create a payment: 201 with a Location header
+curl -i -X POST localhost:8090/payments -H 'Content-Type: application/json' \
+  -d '{"card_number":"2222405343248877","expiry_month":4,"expiry_year":2030,"currency":"GBP","amount":100,"cvv":"123"}'
+
+# Retrieve it, using the id from the response
+curl -i localhost:8090/payments/<id>
+```
 
 ## Design decisions and assumptions
 
@@ -82,3 +82,14 @@ Each line gives the decision, the alternative considered and the reason. Decisio
 
 ### Alerting (not implemented)
 The app only exposes the counters. A monitoring system would scrape them and own the alert rules, for example: a decline rate well above its usual level (relative, with a minimum volume, not a fixed threshold), any `bank_outcome_unknown` at all, and no payment traffic for a while.
+
+## Next steps
+Consciously left out:
+- Idempotency keys scoped per merchant and with a TTL.
+- An idempotency key or reconciliation towards the acquirer.
+- Refunds and captures using the stored authorization code.
+- A Prometheus registry and alert rules.
+- Luhn check.
+- Docker layer caching for dependencies.
+- Testcontainers instead of a manually started simulator for the end-to-end test.
+- Splitting the HMAC fingerprint and metrics out of `PaymentGatewayService`.
