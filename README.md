@@ -16,8 +16,20 @@ imposters/ - contains the bank simulator configuration. Don't change this
 
 .editorconfig - don't change this. It ensures a consistent set of rules for submissions when reformatting code
 
-docker-compose.yml - configures the bank simulator
+docker-compose.yml - configures the bank simulator and the gateway
 
+
+## Running it
+
+- **Everything in Docker:** `docker compose up --build` starts the bank simulator and the gateway (port `8090`). The gateway reaches the bank at `http://bank_simulator:8080` via the `BANK_URL` environment variable.
+- **Simulator only:** `docker compose up bank_simulator`, then `./gradlew bootRun` (the bank URL defaults to `http://localhost:8080`).
+- The two ways can't run at the same time: both use port `8090`.
+- Smoke check (a card ending in an odd digit is `Authorized`):
+
+```
+curl -i -X POST localhost:8090/payments -H 'Content-Type: application/json' \
+  -d '{"card_number":"2222405343248877","expiry_month":4,"expiry_year":2030,"currency":"GBP","amount":100,"cvv":"123"}'
+```
 
 ## API Documentation
 For documentation openAPI is included, and it can be found under the following url: **http://localhost:8090/swagger-ui/index.html**
