@@ -27,7 +27,7 @@ class BankClientTest {
   private static final String FAKE_CARD_ODD = "2222405343248877";
 
   @Test
-  void sendsBankSnakeCaseFieldsWithZeroPaddedExpiryAndCvv() {
+  void sendsBankSnakeCaseFieldsAndKeepsLeadingZeros() {
     RestTemplate restTemplate = new RestTemplate();
     MockRestServiceServer bank = MockRestServiceServer.bindTo(restTemplate).build();
     BankClient bankClient = new BankClient(restTemplate, "http://localhost:8080");
