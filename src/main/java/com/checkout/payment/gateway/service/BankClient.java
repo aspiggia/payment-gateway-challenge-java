@@ -34,11 +34,11 @@ public class BankClient {
       throw new BankUnavailableException("Bank returned an error status", ex,
           ex.getStatusCode().value());
     } catch (RestClientException ex) {
-      // Only an unreadable body gets here (error statuses are caught above): the bank answered, so it did not charge the card.
-      throw new BankUnavailableException("Bank returned an unusable response", ex);
+      // Only an unreadable 2xx body gets here (error statuses are caught above): the bank answered 200, so it may have charged the card.
+      throw new BankOutcomeUnknownException("Bank returned an unreadable response, outcome unknown", ex);
     }
     if (response == null || response.authorized() == null) {
-      throw new BankUnavailableException("Bank response has no authorized field");
+      throw new BankOutcomeUnknownException("Bank response has no authorized field, outcome unknown");
     }
     return response;
   }

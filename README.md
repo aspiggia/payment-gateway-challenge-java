@@ -64,8 +64,8 @@ Each line gives the decision, the alternative considered and the reason. Decisio
 
 ### Calling the bank
 - **No automatic retries**, one call per payment. The bank has no idempotency key and no status endpoint, so a retry after a timeout could charge the card twice. See [ADR 0002](docs/adr/0002-no-automatic-retries-to-the-bank.md).
-- **Bank failures map to `502 Bad Gateway`; an unknown outcome (timeout, connection reset) maps to `504 Gateway Timeout`.** This includes a bank `400`, which means a gateway bug because the gateway has already validated. The merchant never sees the bank's own status code.
-- **Only a refused connection is a certain non-charge; any other I/O failure is treated as an unknown outcome.** A `ConnectException` means the request was never sent, so it is `502`. A read timeout, a connect timeout or a connection reset after sending could mean the bank processed the payment, so they are `504`. A connect timeout is reported with the same exception as a read timeout, and telling them apart by message would be fragile.
+- **Bank failures (refused connection, error status) map to `502 Bad Gateway`; an unknown outcome (timeout, connection reset, unreadable `200`) maps to `504 Gateway Timeout`.** This includes a bank `400`, which means a gateway bug because the gateway has already validated. The merchant never sees the bank's own status code.
+- **Only a refused connection or a bank error status is a certain non-charge; whenever the request may have reached the bank and there is no usable answer (timeout, connection reset, unreadable `200`), the outcome is unknown.** A `ConnectException` means the request was never sent, so it is `502`. A read timeout, a connect timeout or a connection reset after sending could mean the bank processed the payment, so they are `504`. A connect timeout is reported with the same exception as a read timeout, and telling them apart by message would be fragile.
 - **Timeouts: 2 s connect, 5 s read** (`bank.connect-timeout`, `bank.read-timeout`, overridable with environment variables). The skeleton's 10 s is too long for a payment call.
 
 ### Idempotency

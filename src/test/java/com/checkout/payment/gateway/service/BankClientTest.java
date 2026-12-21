@@ -79,18 +79,18 @@ class BankClientTest {
   }
 
   @Test
-  void unparseableBankBodyIsBankUnavailable() {
+  void unparseableBankBodyIsOutcomeUnknown() {
     bankAnswersOnce(withSuccess("not json", MediaType.APPLICATION_JSON));
 
-    assertThatThrownBy(this::callBank).isInstanceOf(BankUnavailableException.class);
+    assertThatThrownBy(this::callBank).isInstanceOf(BankOutcomeUnknownException.class);
     bank.verify();
   }
 
   @Test
-  void bankResponseWithoutAuthorizedFieldIsBankUnavailable() {
+  void bankResponseWithoutAuthorizedFieldIsOutcomeUnknown() {
     bankAnswersOnce(withSuccess("{\"authorization_code\":\"abc\"}", MediaType.APPLICATION_JSON));
 
-    assertThatThrownBy(this::callBank).isInstanceOf(BankUnavailableException.class);
+    assertThatThrownBy(this::callBank).isInstanceOf(BankOutcomeUnknownException.class);
     bank.verify();
   }
 
