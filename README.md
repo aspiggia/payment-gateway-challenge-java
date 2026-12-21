@@ -1,5 +1,7 @@
 # Payment gateway
 
+> Diff against the starter skeleton: [PR #1](https://github.com/aspiggia/payment-gateway-challenge-java/pull/1)
+
 A small REST API that lets a merchant process a card payment through an acquiring bank (simulated) and retrieve it later. `POST /payments` validates the request, calls the bank and stores the result; `GET /payments/{id}` returns a stored payment with the card masked to its last four digits.
 
 ## Requirements
