@@ -1,20 +1,19 @@
 package com.checkout.payment.gateway.model;
 
-public class ErrorResponse {
-  private final String message;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import java.util.List;
 
-  public ErrorResponse(String message) {
-    this.message = message;
+/** The single error body for every failure. {@code status} is only set for Rejected requests. */
+public record ErrorResponse(
+    @JsonInclude(JsonInclude.Include.NON_NULL) String status,
+    String code,
+    String message,
+    List<FieldError> errors) {
+
+  public record FieldError(String field, String message) {
   }
 
-  public String getMessage() {
-    return message;
-  }
-
-  @Override
-  public String toString() {
-    return "ErrorResponse{" +
-        "message='" + message + '\'' +
-        '}';
+  public static ErrorResponse of(String code, String message) {
+    return new ErrorResponse(null, code, message, List.of());
   }
 }
