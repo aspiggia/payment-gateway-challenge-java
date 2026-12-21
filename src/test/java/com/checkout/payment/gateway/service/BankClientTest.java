@@ -1,7 +1,7 @@
 package com.checkout.payment.gateway.service;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
@@ -27,16 +27,15 @@ class BankClientTest {
   private static final String FAKE_CARD_ODD = "2222405343248877";
 
   @Test
-  void sendsBankSnakeCaseFieldsAndKeepsLeadingZeros() {
+  void sendsBankSnakeCaseFields() {
     RestTemplate restTemplate = new RestTemplate();
     MockRestServiceServer bank = MockRestServiceServer.bindTo(restTemplate).build();
     BankClient bankClient = new BankClient(restTemplate, "http://localhost:8080");
     bank.expect(requestTo("http://localhost:8080/payments"))
-        .andExpect(jsonPath("$.card_number").value(FAKE_CARD_ODD))
-        .andExpect(jsonPath("$.expiry_date").value("04/2030"))
-        .andExpect(jsonPath("$.currency").value("GBP"))
-        .andExpect(jsonPath("$.amount").value(100))
-        .andExpect(jsonPath("$.cvv").value("012"))
+        .andExpect(content().json("""
+            {"card_number":"2222405343248877","expiry_date":"04/2030","currency":"GBP",
+             "amount":100,"cvv":"012"}
+            """, true))
         .andRespond(withSuccess("{\"authorized\":true,\"authorization_code\":\"abc\"}",
             MediaType.APPLICATION_JSON));
 

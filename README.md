@@ -71,7 +71,7 @@ Each line gives the decision, the alternative considered and the reason. Decisio
 ### Idempotency
 - **Optional `Idempotency-Key` header on `POST /payments`.** Same key and same request replays the stored response; a different request, or one still in progress, gets `409`. Bank failures and unexpected errors are stored against the key too, so a retry replays them and the merchant must use a new key. Without the header, every request is a new payment. See [ADR 0001](docs/adr/0001-optional-idempotency-key-with-stored-failures.md).
 - **Request fingerprint is an HMAC-SHA256 with a random per-process key,** not a plain hash. A plain hash of card number and CVV can be brute-forced.
-- **A blank or over-255-character key is `400` Rejected** (field `Idempotency-Key`). Error codes: `idempotency_conflict` and `idempotency_request_in_progress` (both `409`). An unexpected exception becomes `500 internal_error` with a fixed message, and is stored and replayed like any other outcome.
+- **A blank or over-255-character key is `400` Rejected** (field `Idempotency-Key`). The limit exists because keys never expire: it bounds memory and what a client-controlled value can put into logs, and it is comfortably above a UUID (36 characters). Error codes: `idempotency_conflict` and `idempotency_request_in_progress` (both `409`). An unexpected exception becomes `500 internal_error` with a fixed message, and is stored and replayed like any other outcome.
 - **Known limits (production would differ):** keys aren't scoped per merchant (there is no authentication; production would use `merchantId + key`) and never expire (in-memory store; production would use a TTL such as 24 h). After a timeout the bank may have authorised, so a retry with a *new* key can duplicate the charge; this needs an idempotency key towards the acquirer or reconciliation.
 
 ## Observability
@@ -90,6 +90,9 @@ Consciously left out:
 - Refunds and captures using the stored authorization code.
 - A Prometheus registry and alert rules.
 - Luhn check.
+- An `Idempotent-Replayed: true` response header on replays, for debugging; the status code stays the original one.
+- Merchant authentication (e.g. API keys); it is also what makes idempotency keys scopeable per merchant and lets `GET /payments/{id}` return only the caller's own payments.
+- A lease on in-progress idempotency reservations: with a shared store, an instance dying mid-request would leave the key in progress forever. The lease must be well above the bank read timeout so it never overrides a request that is still running. Today, with the in-memory store, this can only happen after a JVM `Error`.
 - Docker layer caching for dependencies.
 - Testcontainers instead of a manually started simulator for the end-to-end test.
 - Splitting the HMAC fingerprint and metrics out of `PaymentGatewayService`.

@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/payments")
 public class PaymentGatewayController {
 
+  public static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
+
   private final PaymentGatewayService paymentGatewayService;
 
   public PaymentGatewayController(PaymentGatewayService paymentGatewayService) {
@@ -26,7 +28,7 @@ public class PaymentGatewayController {
 
   @PostMapping
   public ResponseEntity<PaymentResponse> processPayment(
-      @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+      @RequestHeader(name = IDEMPOTENCY_KEY_HEADER, required = false) String idempotencyKey,
       @RequestBody PostPaymentRequest request) {
     PaymentResponse response =
         PaymentResponse.from(paymentGatewayService.processPayment(request, idempotencyKey));

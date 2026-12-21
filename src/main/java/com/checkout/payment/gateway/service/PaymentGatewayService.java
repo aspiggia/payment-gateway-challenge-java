@@ -85,13 +85,20 @@ public class PaymentGatewayService {
   }
 
   private void validate(PostPaymentRequest request, String idempotencyKey) {
-    List<ErrorResponse.FieldError> errors = new ArrayList<>(validator.validate(request));
-    errors.addAll(validator.validateIdempotencyKey(idempotencyKey));
+    List<ErrorResponse.FieldError> errors = validator.validate(request, idempotencyKey);
     if (!errors.isEmpty()) {
       countOutcome("rejected");
-      LOG.info("Payment outcome=Rejected errors={}", errors.size());
+      LOG.info("Payment outcome=Rejected errors={}", fieldNames(errors));
       throw new InvalidPaymentRequestException(errors);
     }
+  }
+
+  private static List<String> fieldNames(List<ErrorResponse.FieldError> errors) {
+    List<String> names = new ArrayList<>();
+    for (ErrorResponse.FieldError error : errors) {
+      names.add(error.field());
+    }
+    return names;
   }
 
   private Payment replay(IdempotencyStore.Entry existing, String fingerprint) {
@@ -110,9 +117,10 @@ public class PaymentGatewayService {
 
   private Payment authorizeAndStore(PostPaymentRequest request) {
     long start = System.nanoTime();
+    long elapsedNanos;
     BankPaymentResponse bankResponse;
     try {
-      bankResponse = bankClient.authorize(toBankRequest(request));
+      bankResponse = bankClient.authorize(BankPaymentRequest.from(request));
     } catch (BankUnavailableException e) {
       countOutcome("bank_unavailable");
       throw e;
@@ -120,9 +128,10 @@ public class PaymentGatewayService {
       countOutcome("bank_outcome_unknown");
       throw e;
     } finally {
-      bankTimer.record(System.nanoTime() - start, TimeUnit.NANOSECONDS);
+      elapsedNanos = System.nanoTime() - start;
+      bankTimer.record(elapsedNanos, TimeUnit.NANOSECONDS);
     }
-    long latencyMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+    long latencyMs = TimeUnit.NANOSECONDS.toMillis(elapsedNanos);
     Payment payment = toPayment(request, bankResponse);
     paymentsRepository.add(payment);
     countOutcome(payment.status().getName().toLowerCase(Locale.ROOT));
@@ -147,12 +156,6 @@ public class PaymentGatewayService {
     } catch (GeneralSecurityException e) {
       throw new IllegalStateException("HMAC-SHA256 is not available", e);
     }
-  }
-
-  private BankPaymentRequest toBankRequest(PostPaymentRequest request) {
-    String expiryDate = String.format("%02d/%d", request.expiryMonth(), request.expiryYear());
-    return new BankPaymentRequest(request.cardNumber(), expiryDate, request.currency(),
-        request.amount(), request.cvv());
   }
 
   private Payment toPayment(PostPaymentRequest request, BankPaymentResponse bankResponse) {

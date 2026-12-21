@@ -1,5 +1,6 @@
 package com.checkout.payment.gateway.service;
 
+import com.checkout.payment.gateway.controller.PaymentGatewayController;
 import com.checkout.payment.gateway.model.ErrorResponse.FieldError;
 import com.checkout.payment.gateway.model.PostPaymentRequest;
 import java.time.Clock;
@@ -7,11 +8,15 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** Plain validation rules from the brief. Messages name the field and the rule, never the value. */
 public class PaymentRequestValidator {
 
   private static final Set<String> CURRENCIES = Set.of("GBP", "EUR", "USD");
+
+  private static final Pattern CARD_NUMBER = Pattern.compile("[0-9]{14,19}");
+  private static final Pattern CVV = Pattern.compile("[0-9]{3,4}");
 
   private final Clock clock;
 
@@ -19,7 +24,8 @@ public class PaymentRequestValidator {
     this.clock = clock;
   }
 
-  public List<FieldError> validate(PostPaymentRequest request) {
+  /** Body and Idempotency-Key header together, so every failing field is reported at once. */
+  public List<FieldError> validate(PostPaymentRequest request, String idempotencyKey) {
     List<FieldError> errors = new ArrayList<>();
     checkCardNumber(request.cardNumber(), errors);
     checkExpiryMonth(request.expiryMonth(), errors);
@@ -28,27 +34,27 @@ public class PaymentRequestValidator {
     checkCurrency(request.currency(), errors);
     checkAmount(request.amount(), errors);
     checkCvv(request.cvv(), errors);
+    checkIdempotencyKey(idempotencyKey, errors);
     return errors;
   }
 
   /** The header is optional; when present it must be non-blank and at most 255 characters. */
-  public List<FieldError> validateIdempotencyKey(String key) {
+  private void checkIdempotencyKey(String key, List<FieldError> errors) {
+    String header = PaymentGatewayController.IDEMPOTENCY_KEY_HEADER;
     if (key == null) {
-      return List.of();
+      return;
     }
     if (key.isBlank()) {
-      return List.of(new FieldError("Idempotency-Key", "must not be blank"));
+      errors.add(new FieldError(header, "must not be blank"));
+    } else if (key.length() > 255) {
+      errors.add(new FieldError(header, "must be at most 255 characters"));
     }
-    if (key.length() > 255) {
-      return List.of(new FieldError("Idempotency-Key", "must be at most 255 characters"));
-    }
-    return List.of();
   }
 
   private void checkCardNumber(String cardNumber, List<FieldError> errors) {
     if (cardNumber == null) {
       errors.add(new FieldError("card_number", "is required"));
-    } else if (!isDigitsOfLength(cardNumber, 14, 19)) {
+    } else if (!CARD_NUMBER.matcher(cardNumber).matches()) {
       errors.add(new FieldError("card_number", "must be 14 to 19 digits"));
     }
   }
@@ -96,20 +102,8 @@ public class PaymentRequestValidator {
   private void checkCvv(String cvv, List<FieldError> errors) {
     if (cvv == null) {
       errors.add(new FieldError("cvv", "is required"));
-    } else if (!isDigitsOfLength(cvv, 3, 4)) {
+    } else if (!CVV.matcher(cvv).matches()) {
       errors.add(new FieldError("cvv", "must be 3 to 4 digits"));
     }
-  }
-
-  private boolean isDigitsOfLength(String value, int min, int max) {
-    if (value.length() < min || value.length() > max) {
-      return false;
-    }
-    for (int i = 0; i < value.length(); i++) {
-      if (value.charAt(i) < '0' || value.charAt(i) > '9') {
-        return false;
-      }
-    }
-    return true;
   }
 }

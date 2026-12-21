@@ -17,17 +17,21 @@ class PaymentRequestValidatorTest {
 
   private final PaymentRequestValidator validator = new PaymentRequestValidator(FIXED_CLOCK);
 
+  private List<FieldError> validate(PostPaymentRequest request) {
+    return validator.validate(request, null);
+  }
+
   private PostPaymentRequest valid() {
     return new PostPaymentRequest("2222405343248877", 6, 2030, "GBP", 100, "012");
   }
 
   private List<String> invalidFields(PostPaymentRequest request) {
-    return validator.validate(request).stream().map(FieldError::field).toList();
+    return validate(request).stream().map(FieldError::field).toList();
   }
 
   @Test
   void acceptsAValidRequest() {
-    assertThat(validator.validate(valid())).isEmpty();
+    assertThat(validate(valid())).isEmpty();
   }
 
   @Test
@@ -56,8 +60,8 @@ class PaymentRequestValidatorTest {
 
   @Test
   void acceptsCardNumberOf14And19Digits() {
-    assertThat(validator.validate(new PostPaymentRequest("12345678901234", 6, 2030, "GBP", 100, "012"))).isEmpty();
-    assertThat(validator.validate(new PostPaymentRequest("1234567890123456789", 6, 2030, "GBP", 100, "012"))).isEmpty();
+    assertThat(validate(new PostPaymentRequest("12345678901234", 6, 2030, "GBP", 100, "012"))).isEmpty();
+    assertThat(validate(new PostPaymentRequest("1234567890123456789", 6, 2030, "GBP", 100, "012"))).isEmpty();
   }
 
   @Test
@@ -86,7 +90,7 @@ class PaymentRequestValidatorTest {
 
   @Test
   void acceptsCardExpiringInTheCurrentMonth() {
-    assertThat(validator.validate(new PostPaymentRequest("2222405343248877", 6, 2030, "GBP", 100, "012")))
+    assertThat(validate(new PostPaymentRequest("2222405343248877", 6, 2030, "GBP", 100, "012")))
         .isEmpty();
   }
 
@@ -123,7 +127,7 @@ class PaymentRequestValidatorTest {
   @Test
   void acceptsGbpEurAndUsd() {
     for (String currency : List.of("GBP", "EUR", "USD")) {
-      assertThat(validator.validate(new PostPaymentRequest("2222405343248877", 6, 2030, currency, 100, "012")))
+      assertThat(validate(new PostPaymentRequest("2222405343248877", 6, 2030, currency, 100, "012")))
           .isEmpty();
     }
   }
@@ -148,7 +152,7 @@ class PaymentRequestValidatorTest {
 
   @Test
   void acceptsAmountOfOne() {
-    assertThat(validator.validate(new PostPaymentRequest("2222405343248877", 6, 2030, "GBP", 1, "012")))
+    assertThat(validate(new PostPaymentRequest("2222405343248877", 6, 2030, "GBP", 1, "012")))
         .isEmpty();
   }
 
@@ -178,8 +182,8 @@ class PaymentRequestValidatorTest {
 
   @Test
   void acceptsCvvOf3And4DigitsWithLeadingZeros() {
-    assertThat(validator.validate(new PostPaymentRequest("2222405343248877", 6, 2030, "GBP", 100, "007"))).isEmpty();
-    assertThat(validator.validate(new PostPaymentRequest("2222405343248877", 6, 2030, "GBP", 100, "0007"))).isEmpty();
+    assertThat(validate(new PostPaymentRequest("2222405343248877", 6, 2030, "GBP", 100, "007"))).isEmpty();
+    assertThat(validate(new PostPaymentRequest("2222405343248877", 6, 2030, "GBP", 100, "0007"))).isEmpty();
   }
 
   @Test
@@ -192,7 +196,7 @@ class PaymentRequestValidatorTest {
   void errorMessagesNeverContainTheSubmittedValues() {
     PostPaymentRequest request = new PostPaymentRequest("1234567890", 6, 2030, "gbp", 100, "98x");
 
-    String messages = validator.validate(request).toString();
+    String messages = validate(request).toString();
 
     assertThat(messages).doesNotContain("1234567890").doesNotContain("98x");
   }

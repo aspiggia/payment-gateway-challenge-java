@@ -47,7 +47,7 @@ public class CommonExceptionHandler {
   @ExceptionHandler(HttpMessageNotReadableException.class)
   public ResponseEntity<ErrorResponse> handleUnreadableBody(HttpMessageNotReadableException ex) {
     meterRegistry.counter("payments", "outcome", "rejected").increment();
-    LOG.info("Payment outcome=Rejected errors=0");
+    LOG.info("Payment outcome=Rejected errors=[body]");
     return rejected("Request body is not valid JSON or has a field of the wrong type", List.of());
   }
 
