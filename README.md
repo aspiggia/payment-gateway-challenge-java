@@ -32,6 +32,21 @@ curl -i -X POST localhost:8090/payments -H 'Content-Type: application/json' \
 - `./gradlew test`: unit and API tests. They need no Docker; run them with the simulator stopped.
 - `./gradlew e2eTest`: one end-to-end test against the real simulator (odd last digit `Authorized`, even `Declined`, `0` gives `502`). Start the simulator first with `docker compose up bank_simulator`; if it isn't running the test fails with a clear message.
 
+### How it's tested
+
+Tests are layered so that each answers one question, and only the bank's HTTP is ever faked:
+
+- **Core logic, unit tests without Spring** (written test-first; the history shows each `test:` commit before its `feat:`):
+  - `PaymentRequestValidatorTest`: every validation rule and its edges, with a fixed `Clock` for expiry (current month valid, previous month expired)
+  - `IdempotencyStoreTest`: reserve, complete, replay, and a concurrency test where several threads reserve the same key and only one wins
+  - `BankPaymentRequestTest`: the mapping to the bank's format (`04/2030`, CVV leading zero kept)
+  - `RequestIdFilterTest`: the request id is in the MDC during the request and cleared afterwards, also when the request fails
+- **Contract with the bank:** `BankClientTest` uses `MockRestServiceServer` to check the exact JSON sent and how every bank failure is classified: certain non-charge (`502`) or unknown outcome (`504`).
+- **Contract with the merchant:** `PaymentGatewayControllerTest`, `IdempotentPaymentsTest` and `ObservabilityTest` run the whole application (`@SpringBootTest` + MockMvc) with only the bank's HTTP faked. They check status codes, response bodies, error shapes, idempotency, log levels and metrics.
+- **End to end:** one test against the real simulator, run separately.
+
+Across all of them, tests assert that no full card number or CVV appears in responses, logs or `toString()`.
+
 ## API
 
 Swagger UI: **http://localhost:8090/swagger-ui/index.html**
